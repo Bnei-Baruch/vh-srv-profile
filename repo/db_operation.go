@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/jackc/pgx/v4"
+	"github.com/jackc/pgx/v5"
 
 	"gitlab.bbdev.team/vh/vh-srv-profile/common"
 )
@@ -26,37 +26,29 @@ type OperationReq struct {
 // sqlQuery is one parameterized statement. operation_trace keeps them as a
 // record of what ran; a revert never runs SQL read back from the table.
 type sqlQuery struct {
-	SQL  string   `json:"sql"`
-	Args []string `json:"args"`
+	SQL  string `json:"sql"`
+	Args []any  `json:"args"`
 }
 
-func (q sqlQuery) args() []any {
-	args := make([]any, len(q.Args))
-	for i, a := range q.Args {
-		args[i] = a
-	}
-	return args
-}
-
-// renameStatements moves fromEmail to toEmail. With fromKc set, the user
-// also moves from fromKc to toKc; without it, only the email of toKc's user
+// renameStatement moves fromEmail to toEmail. With fromKc set, the user also
+// moves from fromKc to toKc; without it, only the email of toKc's user
 // changes. Either way the user must still have both fromEmail and the
 // starting key. A revert is the same call with the sides swapped.
-func renameStatements(fromEmail, toEmail string, fromKc *string, toKc string) []sqlQuery {
+func renameStatement(fromEmail, toEmail string, fromKc *string, toKc string) sqlQuery {
 	if fromKc == nil {
-		return []sqlQuery{{`UPDATE users SET primary_email = $1 WHERE primary_email = $2 AND keycloak_id = $3`,
-			[]string{toEmail, fromEmail, toKc}}}
+		return sqlQuery{`UPDATE users SET primary_email = $1 WHERE primary_email = $2 AND keycloak_id = $3`,
+			[]any{toEmail, fromEmail, toKc}}
 	}
-	return []sqlQuery{{`UPDATE users SET keycloak_id = $1, primary_email = $2 WHERE keycloak_id = $3 AND primary_email = $4`,
-		[]string{toKc, toEmail, *fromKc, fromEmail}}}
+	return sqlQuery{`UPDATE users SET keycloak_id = $1, primary_email = $2 WHERE keycloak_id = $3 AND primary_email = $4`,
+		[]any{toKc, toEmail, *fromKc, fromEmail}}
 }
 
-// revertStatements undoes renameStatements for the same input.
-func revertStatements(in emailInput) []sqlQuery {
+// revertStatement undoes renameStatement for the same input.
+func revertStatement(in emailInput) sqlQuery {
 	if in.OldKeycloakID == nil {
-		return renameStatements(*in.NewEmail, *in.OldEmail, nil, *in.NewKeycloakID)
+		return renameStatement(*in.NewEmail, *in.OldEmail, nil, *in.NewKeycloakID)
 	}
-	return renameStatements(*in.NewEmail, *in.OldEmail, in.NewKeycloakID, *in.OldKeycloakID)
+	return renameStatement(*in.NewEmail, *in.OldEmail, in.NewKeycloakID, *in.OldKeycloakID)
 }
 
 type QueryLog struct {
@@ -79,8 +71,7 @@ func (db *ProfileDB) PerformOperation(ctx context.Context, req OperationReq) (in
 		OldKeycloakID: req.OldKeycloakID,
 		OldEmail:      req.OldEmail,
 	}
-	var output QueryLog
-	revert := QueryLog{Queries: revertStatements(input), Logs: []string{}}
+	revert := QueryLog{Queries: []sqlQuery{revertStatement(input)}, Logs: []string{}}
 
 	tx, err := db.Begin(ctx)
 	if err != nil {
@@ -88,21 +79,19 @@ func (db *ProfileDB) PerformOperation(ctx context.Context, req OperationReq) (in
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	for _, query := range renameStatements(*input.OldEmail, *input.NewEmail, input.OldKeycloakID, *input.NewKeycloakID) {
-		updatedRes, err := tx.Exec(ctx, query.SQL, query.args()...)
-		if err != nil {
-			if isUniqueViolation(err) {
-				return 0, fmt.Errorf("new keycloak id: %w", common.ErrOperationConflict)
-			}
-			return 0, fmt.Errorf("problem updating users: %w", err)
+	query := renameStatement(*input.OldEmail, *input.NewEmail, input.OldKeycloakID, *input.NewKeycloakID)
+	updatedRes, err := tx.Exec(ctx, query.SQL, query.Args...)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return 0, fmt.Errorf("new keycloak id: %w", common.ErrOperationConflict)
 		}
-		// Exactly one user must start from this email and key, or nothing changes.
-		if updatedRes.RowsAffected() != 1 {
-			return 0, common.ErrOperationNoMatch
-		}
-		output.Queries = append(output.Queries, query)
-		output.Logs = append(output.Logs, updatedRes.String())
+		return 0, fmt.Errorf("problem updating users: %w", err)
 	}
+	// Exactly one user must start from this email and key, or nothing changes.
+	if updatedRes.RowsAffected() != 1 {
+		return 0, common.ErrOperationNoMatch
+	}
+	output := QueryLog{Queries: []sqlQuery{query}, Logs: []string{updatedRes.String()}}
 
 	// pgx encodes the structs as JSON for the json columns.
 	var ID int
@@ -143,20 +132,18 @@ func (db *ProfileDB) RevertOperation(ctx context.Context, newEmail string, oldEm
 	}
 
 	// The statements come from the code, built from the stored input.
-	revert := QueryLog{Queries: revertStatements(input), Logs: []string{}}
-	for _, query := range revert.Queries {
-		revertRes, err := tx.Exec(ctx, query.SQL, query.args()...)
-		if err != nil {
-			if isUniqueViolation(err) {
-				return fmt.Errorf("old keycloak id: %w", common.ErrOperationConflict)
-			}
-			return fmt.Errorf("problem reverting operation: %w", err)
+	query := revertStatement(input)
+	revertRes, err := tx.Exec(ctx, query.SQL, query.Args...)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return fmt.Errorf("old keycloak id: %w", common.ErrOperationConflict)
 		}
-		if revertRes.RowsAffected() != 1 {
-			return common.ErrOperationNoMatch
-		}
-		revert.Logs = append(revert.Logs, revertRes.String())
+		return fmt.Errorf("problem reverting operation: %w", err)
 	}
+	if revertRes.RowsAffected() != 1 {
+		return common.ErrOperationNoMatch
+	}
+	revert := QueryLog{Queries: []sqlQuery{query}, Logs: []string{revertRes.String()}}
 
 	if _, err := tx.Exec(ctx, `UPDATE operation_trace SET revert = $1, status = 'reverted' WHERE id = $2`,
 		revert, id); err != nil {

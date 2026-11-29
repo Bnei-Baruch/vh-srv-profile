@@ -4,7 +4,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jackc/pgx/v4/pgxpool"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -61,7 +61,7 @@ func Test_ProfileDB_PerformOperation_RevertOperation_email_with_apostrophe(t *te
 		Scan(&status, &revert))
 	assert.Equal(t, "success", status)
 	require.Len(t, revert.Queries, 1)
-	assert.Equal(t, []string{oldEmail, newEmail, kc}, revert.Queries[0].Args)
+	assert.Equal(t, []any{oldEmail, newEmail, kc}, revert.Queries[0].Args)
 	assert.NotContains(t, revert.Queries[0].SQL, "test.test", "values must be args, not SQL text")
 
 	require.NoError(t, db.RevertOperation(ctx, newEmail, oldEmail))
