@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/aarondl/null/v9"
 	"github.com/jackc/pgx/v5"
 	uuid "github.com/satori/go.uuid"
-	"github.com/volatiletech/null/v9"
 
 	"gitlab.bbdev.team/vh/vh-srv-profile/common"
 	"gitlab.bbdev.team/vh/vh-srv-profile/events"
