@@ -3,6 +3,7 @@ package keycloak
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/Nerzal/gocloak/v13"
 
@@ -25,9 +26,21 @@ type KeycloakAPI struct {
 
 func NewKeycloakAPI() *KeycloakAPI {
 	c := new(KeycloakAPI)
-	c.kc = gocloak.NewClient(common.Config.KeycloakServerUrl)
-	gocloak.SetLegacyWildFlySupport()(c.kc)
+	c.kc = newGoCloak()
 	return c
+}
+
+// requestTimeout bounds one request to Keycloak. gocloak's resty client has no
+// timeout of its own, and ServiceClient logs in on context.Background(), so a
+// Keycloak that accepts the connection and never answers would hold the caller
+// forever. A var so tests can shorten it.
+var requestTimeout = 30 * time.Second
+
+func newGoCloak() *gocloak.GoCloak {
+	kc := gocloak.NewClient(common.Config.KeycloakServerUrl)
+	gocloak.SetLegacyWildFlySupport()(kc)
+	kc.RestyClient().SetTimeout(requestTimeout)
+	return kc
 }
 
 func (c *KeycloakAPI) UpdateUser(ctx context.Context, keycloakID string, firstName *string, lastName *string) error {

@@ -25,8 +25,7 @@ type ServiceClient struct {
 
 func NewServiceClient(scopes ...string) *ServiceClient {
 	c := new(ServiceClient)
-	c.kc = gocloak.NewClient(common.Config.KeycloakServerUrl)
-	gocloak.SetLegacyWildFlySupport()(c.kc)
+	c.kc = newGoCloak()
 	c.scopes = scopes
 	return c
 }

@@ -14,6 +14,11 @@ import (
 	"gitlab.bbdev.team/vh/vh-srv-profile/pkg/keycloak"
 )
 
+// requestTimeout bounds one request to vh-srv-orders. Without it resty waits
+// forever on an orders service that accepts the connection and never answers.
+// A var so tests can shorten it.
+var requestTimeout = 30 * time.Second
+
 type OrdersService interface {
 	GetAccountByID(ctx context.Context, accountID int) (*Account, error)
 	GetAccountByEmailIfExist(ctx context.Context, email string) (*Account, error)
@@ -51,6 +56,7 @@ type OrdersAPI struct {
 func NewOrdersAPI() *OrdersAPI {
 	client := resty.New()
 	client.SetBaseURL(common.Config.OrdersServiceUrl)
+	client.SetTimeout(requestTimeout)
 	client.SetHeaders(map[string]string{
 		"Content-Type": "application/json",
 		"User-Agent":   common.ServiceName, // important. This value is used in orders events stream as "actor"

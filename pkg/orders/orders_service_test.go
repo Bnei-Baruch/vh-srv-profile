@@ -493,6 +493,33 @@ func TestOrdersAPI_CancelOrder_401RetrySuccess(t *testing.T) {
 }
 
 // Helper function to create a test OrdersAPI with a test server URL
+// An orders service that accepts the connection and never answers must fail
+// the call once requestTimeout passes, not hold the caller forever.
+func TestOrdersAPI_GivesUpOnAServiceThatNeverAnswers(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-release
+	}))
+	defer server.Close()
+	defer close(release)
+
+	savedURL, savedTimeout := common.Config.OrdersServiceUrl, requestTimeout
+	common.Config.OrdersServiceUrl, requestTimeout = server.URL, 100*time.Millisecond
+	t.Cleanup(func() { common.Config.OrdersServiceUrl, requestTimeout = savedURL, savedTimeout })
+
+	mockTokenSource := keycloakmocks.NewMockTokenSource(t)
+	mockTokenSource.EXPECT().Token().Return("token123", nil)
+
+	api := NewOrdersAPI()
+	ctx := context.WithValue(context.Background(), common.CtxTokenSource, mockTokenSource)
+
+	start := time.Now()
+	_, err := api.GetAccountByID(ctx, 1)
+
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), 5*time.Second)
+}
+
 func newTestOrdersAPI(serverURL string) *OrdersAPI {
 	client := resty.New()
 	client.SetBaseURL(serverURL)
