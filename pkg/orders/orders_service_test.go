@@ -492,7 +492,6 @@ func TestOrdersAPI_CancelOrder_401RetrySuccess(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// Helper function to create a test OrdersAPI with a test server URL
 // An orders service that accepts the connection and never answers must fail
 // the call once requestTimeout passes, not hold the caller forever.
 func TestOrdersAPI_GivesUpOnAServiceThatNeverAnswers(t *testing.T) {
@@ -520,6 +519,7 @@ func TestOrdersAPI_GivesUpOnAServiceThatNeverAnswers(t *testing.T) {
 	assert.Less(t, time.Since(start), 5*time.Second)
 }
 
+// Helper function to create a test OrdersAPI with a test server URL
 func newTestOrdersAPI(serverURL string) *OrdersAPI {
 	client := resty.New()
 	client.SetBaseURL(serverURL)
