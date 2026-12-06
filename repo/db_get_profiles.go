@@ -435,12 +435,12 @@ func buildAndGetWhereUserQuery(country string, email string, name string, keyclo
 		if strings.ToLower(updatedAt) != "desc" && strings.ToLower(updatedAt) != "asc" {
 			updatedAt = "asc"
 		}
-		orderBy.WriteString(fmt.Sprintf(" ORDER BY updated_at %s", updatedAt))
+		orderBy.WriteString(fmt.Sprintf(" ORDER BY updated_at %[1]s, users.user_id %[1]s", updatedAt))
 	} else if createdAt != "" {
 		if strings.ToLower(createdAt) == "" || (strings.ToLower(createdAt) != "desc" && strings.ToLower(createdAt) != "asc") {
 			createdAt = "asc"
 		}
-		orderBy.WriteString(fmt.Sprintf(" ORDER BY created_at %s", createdAt))
+		orderBy.WriteString(fmt.Sprintf(" ORDER BY created_at %[1]s, users.user_id %[1]s", createdAt))
 	} else {
 		orderBy.WriteString(" ORDER BY user_id")
 	}

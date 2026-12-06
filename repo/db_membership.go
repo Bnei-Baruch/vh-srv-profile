@@ -1260,6 +1260,7 @@ func (db *ProfileDB) GetExpiredMemberships(ctx context.Context, intSkip int, int
 			id, active, user_id, type, expiry, created_at, updated_at, deleted_at
 		FROM membership 
 		WHERE active = true AND expiry IS NOT NULL AND expiry < $1
+		ORDER BY id
 		LIMIT $2 OFFSET $3`, time.Now().UTC(), intLimit, intSkip)
 	if err != nil {
 		return []Membership{}, fmt.Errorf("db.Query: %w", err)
@@ -1307,7 +1308,7 @@ func buildAndGetWhereMembershipQuery(userID string) (string, string, []interface
 		whereString = " WHERE " + strings.Join(conditions, " AND ")
 	}
 
-	return whereString, " ORDER BY updated_at desc", args
+	return whereString, " ORDER BY updated_at desc, id desc", args
 }
 
 func prepareMembershipUpdateQuery(req Membership) (string, []interface{}) {
