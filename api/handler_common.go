@@ -3,7 +3,7 @@ package api
 import (
 	"time"
 
-	"github.com/volatiletech/null/v9"
+	"github.com/aarondl/null/v9"
 
 	"gitlab.bbdev.team/vh/vh-srv-profile/pkg/keycloak"
 	"gitlab.bbdev.team/vh/vh-srv-profile/pkg/orders"
