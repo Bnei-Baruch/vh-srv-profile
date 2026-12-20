@@ -16,9 +16,10 @@ import (
 // here are small JSON bodies.
 //
 // WriteTimeout covers handler execution plus writing the response. Two
-// minutes, well above any normal request: handlers call the database, Keycloak
-// and vh-srv-orders. The orders client (pkg/orders, resty) sets no timeout of
-// its own, so this is also what bounds a request stuck waiting on orders.
+// minutes, well above any normal request. It doesn't stop a slow handler: the
+// response is just dropped when it finally comes. net/http sets a write
+// deadline on the connection, it does not cancel the request context. What
+// bounds a call to vh-srv-orders is that client's own timeout (pkg/orders).
 //
 // IdleTimeout closes keep-alive connections nobody is using.
 func newServer(addr string, handler http.Handler) *http.Server {
