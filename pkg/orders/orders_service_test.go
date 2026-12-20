@@ -504,3 +504,31 @@ func newTestOrdersAPI(serverURL string) *OrdersAPI {
 
 	return &OrdersAPI{client: client}
 }
+
+// A vh-srv-orders that never answers must not hold the caller: the client
+// built by NewOrdersAPI gives up after ordersRequestTimeout.
+func TestNewOrdersAPI_RequestThatNeverAnswersTimesOut(t *testing.T) {
+	stop := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-stop:
+		}
+	}))
+	t.Cleanup(server.Close)
+	t.Cleanup(func() { close(stop) })
+
+	previousURL, previousTimeout := common.Config.OrdersServiceUrl, ordersRequestTimeout
+	common.Config.OrdersServiceUrl, ordersRequestTimeout = server.URL, 200*time.Millisecond
+	t.Cleanup(func() { common.Config.OrdersServiceUrl, ordersRequestTimeout = previousURL, previousTimeout })
+
+	mockTokenSource := keycloakmocks.NewMockTokenSource(t)
+	mockTokenSource.EXPECT().Token().Return("token123", nil)
+	ctx := context.WithValue(context.Background(), common.CtxTokenSource, mockTokenSource)
+
+	start := time.Now()
+	_, err := NewOrdersAPI().GetAccountByID(ctx, 1)
+
+	require.Error(t, err)
+	assert.Less(t, time.Since(start), 5*time.Second, "gave up after about %s", ordersRequestTimeout)
+}

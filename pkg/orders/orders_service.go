@@ -48,8 +48,14 @@ type OrdersAPI struct {
 	client *resty.Client
 }
 
+// ordersRequestTimeout bounds each request to vh-srv-orders. The server's
+// WriteTimeout does not: it never cancels a handler, so without this a hung
+// orders call holds the handler, and its caller, indefinitely.
+var ordersRequestTimeout = 30 * time.Second
+
 func NewOrdersAPI() *OrdersAPI {
 	client := resty.New()
+	client.SetTimeout(ordersRequestTimeout)
 	client.SetBaseURL(common.Config.OrdersServiceUrl)
 	client.SetHeaders(map[string]string{
 		"Content-Type": "application/json",
