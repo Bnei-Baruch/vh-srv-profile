@@ -197,7 +197,7 @@ func buildAndGetWhereRequestQuery(kcid string, status string, name string, typeF
 			orderDir = "asc"
 		}
 	}
-	orderBy := fmt.Sprintf(" ORDER BY %s %s", orderColumn, orderDir)
+	orderBy := fmt.Sprintf(" ORDER BY %s %s, r.id %s", orderColumn, orderDir, orderDir)
 
 	return whereString, orderBy, args
 }

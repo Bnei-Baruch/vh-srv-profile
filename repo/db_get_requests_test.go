@@ -24,17 +24,17 @@ func Test_buildAndGetWhereRequestQuery_Parameterized(t *testing.T) {
 	assert.Contains(t, where, "r.type=$4")
 	assert.Contains(t, where, "lower($5)") // email uses one placeholder across the OR
 	assert.Equal(t, []interface{}{inj, "APPROVED", "%smith%", "hhmembership", "%a@b.com%"}, args)
-	assert.Equal(t, " ORDER BY r.created_at asc", orderBy)
+	assert.Equal(t, " ORDER BY r.created_at asc, r.id asc", orderBy)
 
 	// Order direction can't be injected: anything but desc collapses to asc.
 	_, ob, _ := buildAndGetWhereRequestQuery("", "", "", "", "created_at; DROP TABLE users", "")
-	assert.Equal(t, " ORDER BY r.created_at asc", ob)
+	assert.Equal(t, " ORDER BY r.created_at asc, r.id asc", ob)
 
 	// No filters → no WHERE, no args, default order.
 	w, ob2, a := buildAndGetWhereRequestQuery("", "", "", "", "", "")
 	assert.Empty(t, w)
 	assert.Empty(t, a)
-	assert.Equal(t, " ORDER BY r.updated_at desc", ob2)
+	assert.Equal(t, " ORDER BY r.updated_at desc, r.id desc", ob2)
 }
 
 // The fixed SELECT must run and return the request joined with its grant.

@@ -162,7 +162,7 @@ func buildAndGetWhereGrantQuery(cancelled *bool, userID string, grantType string
 			orderDir = "asc"
 		}
 	}
-	orderBy := fmt.Sprintf(" ORDER BY %s %s", orderColumn, orderDir)
+	orderBy := fmt.Sprintf(" ORDER BY %s %s, id %s", orderColumn, orderDir, orderDir)
 
 	return whereString, orderBy, args
 }
